@@ -6,32 +6,16 @@
 ![PHP](https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&logoColor=white)
 ![VMware](https://img.shields.io/badge/VMware-Workstation-607078?logo=vmware&logoColor=white)
 
-A Linux server built, secured and administered from scratch: key-only SSH access,
-a default-deny firewall, and an Apache/PHP web server with secure file upload,
-server-side image processing, authentication, IP and domain-name blocking, and logging.
-Every configuration change can be made live, tested and rolled back without downtime.
+An Ubuntu server set up and secured from a clean install. It has key-only SSH, a default-deny
+firewall, and an Apache/PHP site with validated file uploads, image processing, password-protected
+pages, and IP and domain-name blocking.
 
-The setup runs across **two physical laptops**: the server VM on one, a client VM on the
-other, connected through a Wi-Fi hotspot run by the server laptop and VMware NAT port forwarding.
+It runs across two physical laptops: the server is a VM on one, the client is a VM on the other,
+and they connect over a local Wi-Fi hotspot with port forwarding.
 
-> Course project for **CSE323 Operating System Design**, North South University (Fall 2026).
-
----
-
-## Highlights
-
-- **Key-only SSH**: ED25519 keys per user, password and root login disabled.
-- **Default-deny firewall** (ufw): only SSH and HTTP/HTTPS reachable; tunneling shown past it.
-- **Secure upload pipeline** in PHP: size limit, extension allow-list, real MIME check,
-  safe file names, and PHP execution disabled in the upload folder.
-- **Image processing** with PHP GD: a resized copy and a grayscale copy of each upload.
-- **Per-folder access rules** in one Apache config file: Basic auth, `Require not ip`,
-  `Require not host` (reverse DNS).
-- **Safe change workflow**: edit → syntax test (`sshd -t`, `apache2ctl configtest`) →
-  graceful reload → verify from the client → roll back. 12 live changes tested.
-- **Two-machine network** through nested NAT, with port forwarding on the host.
-
----
+**Contents:** [Architecture](#architecture) · [Features](#features) · [Security](#security) ·
+[Live configuration changes](#live-configuration-changes) · [Getting started](#getting-started) ·
+[Repository layout](#repository-layout)
 
 ## Architecture
 
@@ -53,8 +37,6 @@ flowchart LR
 | Server VM | Ubuntu Server 24.04.5 (2 vCPU, 2 GB RAM) | OpenSSH, Apache 2.4 + PHP 8.3, ufw |
 | Host laptop | Ubuntu 24.04, VMware Workstation | runs the server VM and the Wi-Fi hotspot, forwards ports 22 and 80 |
 | Client VM | Ubuntu 24.04 desktop (second laptop) | SSH client and browser |
-
----
 
 ## Features
 
@@ -83,9 +65,9 @@ flowchart LR
 
 All Apache rules live in one file: [`config/apache/cse323.conf`](config/apache/cse323.conf).
 
----
+Commands and expected output for every feature: [docs/walkthrough.md](docs/walkthrough.md).
 
-## Security measures
+## Security
 
 | Threat | Measure |
 |---|---|
@@ -98,12 +80,13 @@ All Apache rules live in one file: [`config/apache/cse323.conf`](config/apache/c
 | Known bad clients | per-folder IP and host-name deny rules |
 | Broken config taking a service down | every change syntax-tested before a graceful reload |
 
----
+**Scope:** this is a lab setup served over plain HTTP. Before using it on a public network, add TLS,
+because Basic auth does not encrypt passwords.
 
 ## Live configuration changes
 
-Each change is applied while the services run, proven from the client and rolled back.
-Full steps: [docs/live-changes.md](docs/live-changes.md).
+Each change was made on the running server, tested from a client and rolled back. Config file
+edits get a syntax check before they are applied. Full steps: [docs/live-changes.md](docs/live-changes.md).
 
 | # | Change | Applied with |
 |---|---|---|
@@ -120,7 +103,61 @@ Full steps: [docs/live-changes.md](docs/live-changes.md).
 | 11 | Change the home page | edit only |
 | 12 | Apache on a second port (8080) | `ports.conf`, restart, ufw rule |
 
----
+## Getting started
+
+You need an Ubuntu Server 24.04 VM and a client machine with an ED25519 key pair.
+
+**1. SSH.** On the server:
+
+```bash
+sudo apt update && sudo apt install openssh-server git
+```
+
+From the client, copy your public key and check that key login works:
+
+```bash
+ssh-copy-id -i ~/.ssh/id_ed25519.pub <user>@<server>
+ssh <user>@<server>
+```
+
+Only then turn off password and root login on the server:
+
+```bash
+sudo sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/; s/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
+sudo sshd -t && sudo systemctl restart ssh
+sudo sshd -T | grep -E '^(permitrootlogin|passwordauthentication)'
+```
+
+Both lines should end in `no`. If one does not, a file in `/etc/ssh/sshd_config.d/` is overriding it.
+
+**2. Firewall**
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw enable
+```
+
+**3. Apache, PHP and the site**
+
+```bash
+git clone https://github.com/SumayerKhan/ubuntu-server-ssh-apache.git
+cd ubuntu-server-ssh-apache
+
+sudo apt install apache2 php libapache2-mod-php php-gd
+sudo ufw allow "Apache Full"
+sudo cp web/index.html web/upload.php /var/www/html/
+sudo mkdir -p /var/www/html/{private,blocked-ip,blocked-domain,uploads}
+sudo chown www-data: /var/www/html/uploads
+echo '<?php echo gethostname();' | sudo tee /var/www/html/uploads/test.php   # proves PHP is off here
+sudo htpasswd -c /etc/apache2/.htpasswd guest
+sudo cp config/apache/cse323.conf /etc/apache2/conf-available/
+sudo a2enconf cse323
+sudo apache2ctl configtest && sudo systemctl reload apache2
+```
+
+**4. Blocking rules.** Put your client's address in the `Require not ip` line of
+`/etc/apache2/conf-available/cse323.conf` and in
+`/etc/hosts` (see [config/network/hosts.line](config/network/hosts.line)), then reload Apache.
 
 ## Repository layout
 
@@ -134,47 +171,15 @@ Full steps: [docs/live-changes.md](docs/live-changes.md).
 ├── web/
 │   ├── index.html                    home page
 │   └── upload.php                    upload handling and image manipulation
-└── docs/
-    ├── walkthrough.md                every feature: command and expected output
-    └── live-changes.md               the 12 live changes, step by step
+├── docs/
+│   ├── walkthrough.md                every feature: command and expected output
+│   └── live-changes.md               the 12 live changes, step by step
+└── LICENSE
 ```
 
----
+## Author
 
-## Build it yourself
+**Sumayer Khan Sajid** ([@SumayerKhan](https://github.com/SumayerKhan))<br>
+Built for CSE323 Operating System Design, North South University, Fall 2026.
 
-On a fresh Ubuntu Server 24.04 VM:
-
-```bash
-# SSH: install, add your public key, then disable passwords and root login
-sudo apt install openssh-server
-mkdir -p ~/.ssh && cat id_ed25519.pub >> ~/.ssh/authorized_keys
-sudo sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/; s/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
-sudo sshd -t && sudo systemctl restart ssh
-
-# Firewall
-sudo ufw allow OpenSSH && sudo ufw allow "Apache Full" && sudo ufw enable
-
-# Apache + PHP + GD
-sudo apt install apache2 php libapache2-mod-php php-gd
-sudo cp web/index.html web/upload.php /var/www/html/
-sudo mkdir -p /var/www/html/{private,blocked-ip,blocked-domain,uploads}
-sudo chown www-data: /var/www/html/uploads
-sudo htpasswd -c /etc/apache2/.htpasswd guest
-sudo cp config/apache/cse323.conf /etc/apache2/conf-available/
-sudo a2enconf cse323
-sudo apache2ctl configtest && sudo systemctl reload apache2
-```
-
-Then change the address in `Require not ip` (and the `/etc/hosts` entries) to the client you want to block.
-
----
-
-## Tech stack
-
-Ubuntu Server 24.04 · OpenSSH 9.6 · Apache 2.4.58 · PHP 8.3 + GD · ufw · systemd / journald · VMware Workstation · Bash
-
----
-
-Built by **[Sumayer Khan Sajid](https://github.com/SumayerKhan)**, CSE323,
-North South University.
+Released under the [MIT License](LICENSE).
