@@ -1,0 +1,5 @@
+# Server VM: lines added to /etc/hosts for the domain-name block
+# (Require not host badclient.lan in config/apache/cse323.conf;
+#  the rule also matches subdomains such as laptop.badclient.lan)
+10.42.0.192 badclient.lan          # client laptop on the hotspot
+172.16.69.1 laptop.badclient.lan   # host laptop on the VMware NAT network

@@ -1,0 +1,11 @@
+# /etc/ssh/sshd_config - lines changed from the Ubuntu 24.04 default
+# (all other lines are unchanged; backup of the original: /etc/ssh/sshd_config.bak)
+
+42: PermitRootLogin no            # root cannot log in over SSH
+66: PasswordAuthentication no     # keys only, passwords are refused
+
+# Each Linux user has its own public ED25519 keys in
+#   /home/<user>/.ssh/authorized_keys
+# Test before applying:  sudo sshd -t
+# Apply:                 sudo systemctl restart ssh
+# Port 22 is held by ssh.socket (systemd socket activation, enabled).

@@ -1,0 +1,8 @@
+# Host laptop: /etc/vmware/vmnet8/nat/nat.conf
+# Forwards the host's ports to the server VM so the client VM on the
+# second laptop can reach it through the host's Wi-Fi address.
+[incomingtcp]
+22 = 172.16.69.128:22
+80 = 172.16.69.128:80
+
+# Apply: sudo vmware-networks --stop && sudo vmware-networks --start

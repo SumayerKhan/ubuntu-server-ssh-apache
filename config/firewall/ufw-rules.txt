@@ -1,0 +1,12 @@
+# ufw (Uncomplicated Firewall) on cse323-server
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow OpenSSH          # 22/tcp
+sudo ufw allow "Apache Full"    # 80/tcp and 443/tcp
+sudo ufw enable
+
+# Expected: sudo ufw status verbose
+# Status: active
+# Default: deny (incoming), allow (outgoing), disabled (routed)
+# 22/tcp (OpenSSH)           ALLOW IN    Anywhere
+# 80,443/tcp (Apache Full)   ALLOW IN    Anywhere
